@@ -17,8 +17,11 @@ const (
 	containerReadyTimeout  = 30 * time.Second
 	containerCheckInterval = 2 * time.Second
 	maxAPIRetries          = 5
-	retryBaseDelay         = 2 * time.Second
+	maxLoggedReasonLen     = 300
 )
+
+// retryBaseDelay is a variable so that tests do not have to wait
+var retryBaseDelay = 2 * time.Second
 
 type Client struct {
 	UserID      string
@@ -325,6 +328,21 @@ func isRetryableAPIError(statusCode int, errResp APIErrorResponse) bool {
 	return false
 }
 
+// retryReason returns the most specific description of a failed attempt,
+// falling back to the start of the raw body when it is not a Threads API error
+func retryReason(errResp APIErrorResponse, body []byte) string {
+	if errResp.Error.ErrorUserMsg != "" {
+		return errResp.Error.ErrorUserMsg
+	}
+	if errResp.Error.Message != "" {
+		return errResp.Error.Message
+	}
+	if len(body) > maxLoggedReasonLen {
+		body = body[:maxLoggedReasonLen]
+	}
+	return string(body)
+}
+
 func (c *Client) postFormWithRetry(endpoint string, params url.Values, logLabel string) (int, []byte, error) {
 	var statusCode int
 	var bodyBytes []byte
@@ -339,19 +357,23 @@ func (c *Client) postFormWithRetry(endpoint string, params url.Values, logLabel 
 			return 0, nil, fmt.Errorf("failed to read response body: %v", err)
 		}
 		statusCode = resp.StatusCode
-		c.logDecodedResponse(logLabel, resp.Status, bodyBytes)
 		if statusCode == http.StatusOK {
+			c.logDecodedResponse(logLabel, resp.Status, bodyBytes)
 			return statusCode, bodyBytes, nil
 		}
 		var errResp APIErrorResponse
 		_ = json.Unmarshal(bodyBytes, &errResp)
 		if attempt < maxAPIRetries && isRetryableAPIError(statusCode, errResp) {
 			delay := retryBaseDelay * time.Duration(1<<uint(attempt-1))
-			log.Printf("%s: transient error (status=%d, code=%d, is_transient=%v). Retrying in %s (attempt %d/%d)...",
-				logLabel, statusCode, errResp.Error.Code, errResp.Error.IsTransient, delay, attempt, maxAPIRetries)
+			// One line, without the full body: log alerts skip "Retrying in" lines,
+			// so an attempt that is about to be repeated does not raise an alert
+			log.Printf("%s: status=%d, code=%d, subcode=%d, is_transient=%v, fbtrace_id=%s, reason=%q. Retrying in %s (attempt %d/%d)...",
+				logLabel, statusCode, errResp.Error.Code, errResp.Error.ErrorSubcode, errResp.Error.IsTransient,
+				errResp.Error.FBTraceID, retryReason(errResp, bodyBytes), delay, attempt, maxAPIRetries)
 			time.Sleep(delay)
 			continue
 		}
+		c.logDecodedResponse(logLabel, resp.Status, bodyBytes)
 		break
 	}
 	return statusCode, bodyBytes, nil
