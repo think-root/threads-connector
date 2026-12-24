@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -446,33 +448,68 @@ func (c *Client) ValidateToken() (*TokenInfo, error) {
 	return &result.Data, nil
 }
 
+// textLength counts the way Threads does: a character is 1, an emoji is the number of
+// its UTF-8 bytes. Everything that is not plain text counts as an emoji, so the result
+// can be higher than the real one, but not lower.
+func textLength(text string) int {
+	n := 0
+	for _, r := range text {
+		n += runeLength(r)
+	}
+	return n
+}
+
+func runeLength(r rune) int {
+	switch {
+	case r == '‼' || r == '⁉' || r == '〰' || r == 'ℹ': // emojis that Unicode calls punctuation and a letter
+		return utf8.RuneLen(r)
+	case unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.Z, unicode.Sc) || unicode.IsSpace(r):
+		return 1
+	case r < '←' && unicode.Is(unicode.Sm, r): // + = < >, but not arrows, some of them are emojis
+		return 1
+	}
+	return utf8.RuneLen(r)
+}
+
 // splitText splits a string into chunks of max length, respecting word boundaries.
+// A word that does not fit into a chunk is cut.
 func splitText(text string, limit int) []string {
 	if text == "" {
 		return []string{}
 	}
-	if len(text) <= limit {
+	if textLength(text) <= limit {
 		return []string{text}
 	}
 
 	var chunks []string
-	words := strings.Fields(text)
-	currentChunk := ""
+	current, currentLength := "", 0
+	flush := func() {
+		if current != "" {
+			chunks = append(chunks, current)
+		}
+		current, currentLength = "", 0
+	}
 
-	for _, word := range words {
-		// +1 for space
-		if len(currentChunk)+len(word)+1 > limit {
-			chunks = append(chunks, currentChunk)
-			currentChunk = word
-		} else {
-			if currentChunk != "" {
-				currentChunk += " "
+	for _, word := range strings.Fields(text) {
+		wordLength := textLength(word)
+		if current != "" && currentLength+1+wordLength <= limit {
+			current += " " + word
+			currentLength += 1 + wordLength
+			continue
+		}
+		flush()
+		if wordLength <= limit {
+			current, currentLength = word, wordLength
+			continue
+		}
+		for _, r := range word {
+			if currentLength+runeLength(r) > limit {
+				flush()
 			}
-			currentChunk += word
+			current += string(r)
+			currentLength += runeLength(r)
 		}
 	}
-	if currentChunk != "" {
-		chunks = append(chunks, currentChunk)
-	}
+	flush()
 	return chunks
 }

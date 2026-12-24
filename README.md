@@ -7,7 +7,7 @@ This project is part of the [content-maestro](https://github.com/think-root/cont
 A Go-based HTTP API server that integrates with the Threads Graph API. It exposes REST endpoints for creating posts. It handles:
 
 - **Two-step posting process**: Creating a media container and publishing it.
-- **Auto-Threading**: Automatically splits long text (>500 bytes) into multiple threaded posts. The limit is counted in bytes, so Cyrillic text is split after about 250–280 characters.
+- **Auto-Threading**: Automatically splits long text (>500 characters) into multiple threaded posts. An emoji counts as the number of its UTF-8 bytes, as [Threads does](https://developers.facebook.com/docs/threads/posts).
 - **Image Support**: Attaching an image to the first post (requires a public URL).
 - **URL Handling**: Posts external URL as a separate reply for better user interaction (with link preview card).
 
@@ -85,7 +85,7 @@ Requires `X-API-Key` header with the value matching your `API_KEY` environment v
 
 | Parameter   | Type   | Required | Description                                                                 |
 | ----------- | ------ | -------- | --------------------------------------------------------------------------- |
-| `text`      | string | No*      | Main post content. *Required if no image. Splits >500 bytes.                |
+| `text`      | string | No*      | Main post content. *Required if no image. Splits >500 characters.           |
 | `image_url` | string | No*      | Public URL of an image to attach (first post only). *Required if no text.   |
 | `url`       | string | No       | External link posted as a separate reply                                    |
 
