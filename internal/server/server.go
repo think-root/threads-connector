@@ -1,14 +1,21 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"time"
 
 	"github.com/think-root/threads-connector/internal/config"
 	"github.com/think-root/threads-connector/internal/threads"
 )
+
+// shutdownTimeout lets a post that is being published finish. It must stay below
+// stop_grace_period in docker-compose.yml, or Docker kills the process first.
+const shutdownTimeout = 90 * time.Second
 
 type Server struct {
 	Config *config.Config
@@ -22,7 +29,8 @@ func New(cfg *config.Config, client *threads.Client) *Server {
 	}
 }
 
-func (s *Server) Start() error {
+// Start serves requests until ctx is cancelled, then waits for the running ones
+func (s *Server) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/health", s.handleHealth)
@@ -33,8 +41,33 @@ func (s *Server) Start() error {
 	testHandler := s.loggingMiddleware(s.authMiddleware(s.handlePostTest))
 	mux.HandleFunc("/threads/post/test", testHandler)
 
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%s", s.Config.Port))
+	if err != nil {
+		return err
+	}
 	log.Printf("Starting server on port %s", s.Config.Port)
-	return http.ListenAndServe(fmt.Sprintf(":%s", s.Config.Port), mux)
+	return serve(ctx, ln, mux, shutdownTimeout)
+}
+
+func serve(ctx context.Context, ln net.Listener, handler http.Handler, timeout time.Duration) error {
+	srv := &http.Server{Handler: handler}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+
+	log.Println("Shutting down, waiting for the running requests")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("a running request was interrupted by the shutdown: %w", err)
+	}
+	log.Println("Server stopped")
+	return nil
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

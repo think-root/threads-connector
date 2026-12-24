@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"log"
+	"os/signal"
+	"syscall"
 
 	"github.com/joho/godotenv"
 	"github.com/think-root/threads-connector/internal/config"
@@ -28,8 +31,12 @@ func main() {
 	// Check the access token at startup and then once a day, refresh it when needed
 	go client.WatchToken()
 
+	// Docker sends SIGTERM to stop the container
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	srv := server.New(cfg, client)
-	if err := srv.Start(); err != nil {
+	if err := srv.Start(ctx); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}
 }

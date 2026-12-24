@@ -16,6 +16,8 @@ services:
       # The refreshed access token, must survive a deploy
       - threads-connector-data:/app/data
     restart: always
+    # Publishing a thread takes up to a minute and a half, do not cut it off
+    stop_grace_period: 100s
     networks:
       - think-root-network
 
