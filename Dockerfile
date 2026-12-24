@@ -4,7 +4,8 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -o threads-connector ./cmd/server/main.go
+ARG APP_VERSION=dev
+RUN go build -ldflags="-X 'github.com/think-root/threads-connector/internal/config.Version=${APP_VERSION}'" -o threads-connector ./cmd/server/main.go
 
 # Runtime
 FROM alpine:3.16

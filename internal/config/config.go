@@ -4,6 +4,9 @@ import (
 	"os"
 )
 
+// Version is set at build time
+var Version = "dev"
+
 type Config struct {
 	ThreadsUserID      string
 	ThreadsAccessToken string

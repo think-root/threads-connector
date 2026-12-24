@@ -45,7 +45,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("Starting server on port %s", s.Config.Port)
+	log.Printf("Starting server %s on port %s", config.Version, s.Config.Port)
 	return serve(ctx, ln, mux, shutdownTimeout)
 }
 
