@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/think-root/threads-connector/compare/v1.0.0...v1.1.0) (2026-12-24)
+
+
+### Features
+
+* show the version in the start log ([61dfcdd](https://github.com/think-root/threads-connector/commit/61dfcddada0554cfb6c99265b3bee6c5c8df5549))
+
 # 1.0.0 (2026-12-24)
 
 
