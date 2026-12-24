@@ -35,3 +35,7 @@ app_info.txt
 
 # Refreshed access token
 data/
+
+# Release tooling
+node_modules/
+package-lock.json
