@@ -4,6 +4,7 @@ services:
       context: .
       args:
         PORT: ${PORT}
+        APP_VERSION: ${APP_VERSION:-dev}
       tags:
         - "threads-connector:latest"
     image: threads-connector:latest
