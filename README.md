@@ -7,7 +7,7 @@ This project is part of the [content-maestro](https://github.com/think-root/cont
 A Go-based HTTP API server that integrates with the Threads Graph API. It exposes REST endpoints for creating posts. It handles:
 
 - **Two-step posting process**: Creating a media container and publishing it.
-- **Auto-Threading**: Automatically splits long text (>500 chars) into multiple threaded posts.
+- **Auto-Threading**: Automatically splits long text (>500 bytes) into multiple threaded posts. The limit is counted in bytes, so Cyrillic text is split after about 250–280 characters.
 - **Image Support**: Attaching an image to the first post (requires a public URL).
 - **URL Handling**: Posts external URL as a separate reply for better user interaction (with link preview card).
 
@@ -15,7 +15,7 @@ A Go-based HTTP API server that integrates with the Threads Graph API. It expose
 
 Before running the service, make sure you have:
 
-- [Go](https://go.dev/dl/) 1.21+
+- [Go](https://go.dev/dl/) 1.25.5+
 - A Threads Account
 - A Threads User ID
 - A valid [Threads Access Token](https://developers.facebook.com/docs/threads/overview) (User Token) with the following scopes:
@@ -85,7 +85,7 @@ Requires `X-API-Key` header with the value matching your `API_KEY` environment v
 
 | Parameter   | Type   | Required | Description                                                                 |
 | ----------- | ------ | -------- | --------------------------------------------------------------------------- |
-| `text`      | string | No*      | Main post content. *Required if no image. Splits >500 chars.                |
+| `text`      | string | No*      | Main post content. *Required if no image. Splits >500 bytes.                |
 | `image_url` | string | No*      | Public URL of an image to attach (first post only). *Required if no text.   |
 | `url`       | string | No       | External link posted as a separate reply                                    |
 
@@ -121,13 +121,14 @@ curl -X POST "http://localhost:8080/threads/post" \
 }
 ```
 
-**Error:**
+**Errors** are returned as plain text, not JSON:
 
-```json
-{
-  "error": "Failed to create post: ..."
-}
-```
+| Status | Body                                                             |
+| ------ | ---------------------------------------------------------------- |
+| 400    | `Invalid request body`, `Content (text or image_url) is required` |
+| 401    | `Unauthorized`                                                   |
+| 405    | `Method not allowed`                                             |
+| 500    | `Failed to create post: ...`                                     |
 
 ### POST `/threads/post/test`
 
@@ -157,13 +158,11 @@ curl -X POST "http://localhost:8080/threads/post/test" \
 }
 ```
 
-**Error:**
+**Errors** are returned as plain text, for example `Failed to create test post: ...` with status 500.
 
-```json
-{
-  "error": "Failed to create test post: ..."
-}
-```
+### GET `/health`
+
+Returns `OK` with status 200. No API key is required.
 
 ## License
 
