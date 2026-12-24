@@ -32,3 +32,6 @@ go.work.sum
 # .vscode/
 .env.prod
 app_info.txt
+
+# Refreshed access token
+data/
