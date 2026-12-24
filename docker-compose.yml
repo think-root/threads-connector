@@ -12,9 +12,16 @@ services:
       - "${PORT}:${PORT}"
     env_file:
       - .env
+    volumes:
+      # The refreshed access token, must survive a deploy
+      - threads-connector-data:/app/data
     restart: always
     networks:
       - think-root-network
+
+volumes:
+  threads-connector-data:
+    name: threads-connector-data
 
 networks:
   think-root-network:

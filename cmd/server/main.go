@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"time"
 
 	"github.com/joho/godotenv"
 	"github.com/think-root/threads-connector/internal/config"
@@ -22,19 +21,12 @@ func main() {
 
 	client := threads.NewClient(cfg.ThreadsUserID, cfg.ThreadsAccessToken)
 
-	// Validate access token at startup
-	tokenInfo, err := client.ValidateToken()
-	if err != nil {
-		log.Printf("Failed to validate Threads access token: %v", err)
-	} else if !tokenInfo.IsValid {
-		log.Println("Threads access token is invalid!")
-	} else {
-		expiresAt := time.Unix(tokenInfo.ExpiresAt, 0)
-		daysLeft := int(time.Until(expiresAt).Hours() / 24)
-		log.Printf("Threads access token is valid (expires: %s, %d days remaining)",
-			expiresAt.Format("2006-01-02"), daysLeft)
-		// log.Printf("Token scopes: %v", tokenInfo.Scopes)
+	if err := client.UseTokenFile(cfg.ThreadsTokenFile); err != nil {
+		log.Printf("Error: using THREADS_ACCESS_TOKEN instead of the refreshed token: %v", err)
 	}
+
+	// Check the access token at startup and then once a day, refresh it when needed
+	go client.WatchToken()
 
 	srv := server.New(cfg, client)
 	if err := srv.Start(); err != nil {

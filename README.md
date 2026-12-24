@@ -23,6 +23,14 @@ Before running the service, make sure you have:
   - `threads_content_publish` — Required for publishing posts
   - `threads_manage_replies` — Required for posting URL as a separate reply
 
+### Access token
+
+A long-lived token expires after 60 days. The service checks it at startup and once a day, [refreshes it](https://developers.facebook.com/docs/threads/get-started/long-lived-tokens/) about once a week and keeps the new one in `THREADS_TOKEN_FILE` (`data/token.json` by default, the `threads-connector-data` volume in Docker).
+
+- A deploy with the same `THREADS_ACCESS_TOKEN` keeps using the refreshed token. To replace the token by hand, change `THREADS_ACCESS_TOKEN` and restart: a new value always wins.
+- Without the volume (for example, on a new server) the service starts from `THREADS_ACCESS_TOKEN`, which may have expired by then.
+- An error is logged when the token is invalid or has 7 days or less left.
+
 ## Setup
 
 1. **Clone this repository.**

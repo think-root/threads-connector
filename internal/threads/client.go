@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,17 +25,35 @@ const (
 var retryBaseDelay = 2 * time.Second
 
 type Client struct {
-	UserID      string
-	AccessToken string
-	HTTPClient  *http.Client
+	UserID     string
+	HTTPClient *http.Client
+
+	// The token is replaced by WatchToken while requests are being served
+	tokenMu     sync.RWMutex
+	token       string
+	tokenSource string
+	tokenFile   string
 }
 
 func NewClient(userID, accessToken string) *Client {
 	return &Client{
 		UserID:      userID,
-		AccessToken: accessToken,
 		HTTPClient:  &http.Client{Timeout: 60 * time.Second},
+		token:       accessToken,
+		tokenSource: tokenHash(accessToken),
 	}
+}
+
+func (c *Client) accessToken() string {
+	c.tokenMu.RLock()
+	defer c.tokenMu.RUnlock()
+	return c.token
+}
+
+func (c *Client) setAccessToken(token string) {
+	c.tokenMu.Lock()
+	defer c.tokenMu.Unlock()
+	c.token = token
 }
 
 func (c *Client) CreatePost(text string, imageURL string, externalURL string) (string, error) {
@@ -146,14 +165,14 @@ func (c *Client) CreatePost(text string, imageURL string, externalURL string) (s
 // waitForContainerReady polls the container status until it's FINISHED or times out
 func (c *Client) waitForContainerReady(containerID string) error {
 	endpoint := fmt.Sprintf("%s/%s?fields=status,error_message&access_token=%s",
-		baseURL, containerID, url.QueryEscape(c.AccessToken))
+		baseURL, containerID, url.QueryEscape(c.accessToken()))
 
 	deadline := time.Now().Add(containerReadyTimeout)
 
 	for time.Now().Before(deadline) {
 		resp, err := c.HTTPClient.Get(endpoint)
 		if err != nil {
-			return fmt.Errorf("failed to check container status: %w", err)
+			return fmt.Errorf("failed to check container status: %w", withoutURL(err))
 		}
 
 		bodyBytes, err := io.ReadAll(resp.Body)
@@ -198,7 +217,7 @@ func (c *Client) createMediaContainer(text, imageURL, replyToID, linkAttachment 
 	endpoint := fmt.Sprintf("%s/%s/threads", baseURL, c.UserID)
 
 	params := url.Values{}
-	params.Set("access_token", c.AccessToken)
+	params.Set("access_token", c.accessToken())
 
 	mediaType := "TEXT"
 	if imageURL != "" {
@@ -245,7 +264,7 @@ func (c *Client) publishMediaContainer(creationID string) (string, error) {
 
 	params := url.Values{}
 	params.Set("creation_id", creationID)
-	params.Set("access_token", c.AccessToken)
+	params.Set("access_token", c.accessToken())
 
 	log.Printf("Publishing media container: %s", creationID)
 
@@ -398,14 +417,15 @@ func (c *Client) ValidateToken() (*TokenInfo, error) {
 	endpoint := fmt.Sprintf("%s/debug_token", baseURL)
 
 	params := url.Values{}
-	params.Set("access_token", c.AccessToken)
-	params.Set("input_token", c.AccessToken)
+	token := c.accessToken()
+	params.Set("access_token", token)
+	params.Set("input_token", token)
 
 	fullURL := fmt.Sprintf("%s?%s", endpoint, params.Encode())
 
 	resp, err := c.HTTPClient.Get(fullURL)
 	if err != nil {
-		return nil, fmt.Errorf("failed to validate token: %w", err)
+		return nil, fmt.Errorf("failed to validate token: %w", withoutURL(err))
 	}
 	defer resp.Body.Close()
 
